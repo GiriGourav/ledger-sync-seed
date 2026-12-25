@@ -17,6 +17,8 @@ import java.sql.Statement;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.List;
 
 /**
@@ -184,6 +186,32 @@ public final class SqlLedgerStore implements LedgerStore, AutoCloseable {
             return rs.next() ? rs.getLong(1) : 0L;
         } catch (SQLException e) {
             throw new IllegalStateException("could not count the ledger", e);
+        }
+    }
+
+    @Override public Map<String, BigDecimal> balances() {
+        Map<String, BigDecimal> result = new HashMap<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT message_id, amount FROM balance_quotes")) {
+            while (rs.next()) result.put(rs.getString(1), rs.getBigDecimal(2));
+            return result;
+        } catch (SQLException e) {
+            throw new IllegalStateException("reading balance quotes", e);
+        }
+    }
+
+    @Override public void recordBalances(Map<String, BigDecimal> quotes) {
+        if (quotes.isEmpty()) return;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "MERGE INTO balance_quotes (message_id, amount) KEY(message_id) VALUES (?,?)")) {
+            for (var entry : quotes.entrySet()) {
+                ps.setString(1, entry.getKey());
+                ps.setBigDecimal(2, entry.getValue());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        } catch (SQLException e) {
+            throw new IllegalStateException("saving balance quotes", e);
         }
     }
 

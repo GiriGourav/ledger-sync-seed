@@ -61,6 +61,7 @@ public final class HdfcSmsParser implements MessageParser {
         OffsetDateTime at = Dates.ist(when);
         if (amount == null || amount.signum() <= 0 || at == null) return Optional.empty();
         return Optional.of(new ParsedTxn(match.group("acct"), at, dir, amount,
-                match.group("merchant").trim(), Amounts.statedBalance(m.body()), m.messageId()));
+                match.group("merchant").trim(),
+                match.pattern() == CARD ? null : Amounts.statedBalance(m.body()), m.messageId()));
     }
 }

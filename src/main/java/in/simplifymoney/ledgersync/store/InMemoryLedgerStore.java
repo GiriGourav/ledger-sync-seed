@@ -4,6 +4,7 @@ import in.simplifymoney.ledgersync.model.LedgerTransactions;
 import in.simplifymoney.ledgersync.model.NormalizedTxn;
 import in.simplifymoney.ledgersync.model.TransactionKey;
 import java.util.HashMap;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +13,13 @@ import java.util.Map;
 public final class InMemoryLedgerStore implements LedgerStore {
 
     private final Map<TransactionKey, NormalizedTxn> rows = new LinkedHashMap<>();
+    private final Map<String, BigDecimal> quotes = new HashMap<>();
+
+    @Override public synchronized Map<String, BigDecimal> balances() { return Map.copyOf(quotes); }
+    @Override public synchronized void recordBalances(Map<String, BigDecimal> batch) {
+        quotes.putAll(batch);
+    }
+
     private final Map<String, TransactionKey> messageKeys = new HashMap<>();
 
     @Override

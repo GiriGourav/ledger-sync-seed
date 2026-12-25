@@ -11,6 +11,7 @@ import in.simplifymoney.ledgersync.parse.ParsedTxn;
 import in.simplifymoney.ledgersync.parse.Parsers;
 import in.simplifymoney.ledgersync.store.LedgerStore;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.OffsetDateTime;
@@ -40,6 +41,7 @@ public final class IngestService {
         List<RawMessage> messages = readCorpus(corpus);
         Map<TransactionKey, NormalizedTxn> before = LedgerTransactions.index(store.all());
         Map<TransactionKey, NormalizedTxn> merged = new LinkedHashMap<>(before);
+        Map<String, BigDecimal> quotes = new LinkedHashMap<>();
         int skipped = 0;
         for (RawMessage m : messages) {
             Optional<ParsedTxn> p = parsers.parse(m);
@@ -47,11 +49,25 @@ public final class IngestService {
                 skipped++;
                 continue;
             }
-            NormalizedTxn t = toTransaction(p.get());
+            ParsedTxn parsed = p.get();
+            if (parsed.statedBalance() != null) {
+                BigDecimal other = quotes.putIfAbsent(parsed.sourceMessageId(), parsed.statedBalance());
+                if (other != null && other.compareTo(parsed.statedBalance()) != 0)
+                    throw new IllegalArgumentException("conflicting quote for " + parsed.sourceMessageId());
+            }
+            NormalizedTxn t = toTransaction(parsed);
             merged.merge(TransactionKey.of(t), LedgerTransactions.canonical(t), LedgerTransactions::merge);
         }
 
         LedgerTransactions.requireUniqueSourceIds(merged.values());
+        Map<String, BigDecimal> oldQuotes = store.balances();
+        quotes.entrySet().removeIf(e -> {
+            BigDecimal old = oldQuotes.get(e.getKey());
+            if (old == null) return false;
+            if (old.compareTo(e.getValue()) != 0)
+                throw new IllegalArgumentException("changed quote for " + e.getKey());
+            return true;
+        });
         int written = 0;
         for (NormalizedTxn classified : TransactionCategorizer.classify(merged.values())) {
             if (!classified.equals(before.get(TransactionKey.of(classified)))) {
@@ -59,6 +75,7 @@ public final class IngestService {
                 written++;
             }
         }
+        store.recordBalances(quotes);
         return new Stats(messages.size(), written, skipped);
     }
 

@@ -28,6 +28,12 @@ public final class App {
         Files.createDirectories(DB.getParent());
 
         switch (args[0]) {
+            case "pipeline" -> {
+                if (args.length != 3) throw new IllegalArgumentException("pipeline <corpus> <out-dir>");
+                var store = new in.simplifymoney.ledgersync.store.InMemoryLedgerStore();
+                System.out.println(new IngestService(new Parsers(), store).ingestFile(Path.of(args[1])));
+                Reports.write(Path.of(args[2]), store);
+            }
             case "migrate" -> {
                 try (SqlLedgerStore store = new SqlLedgerStore(DB)) {
                     store.migrate(MIGRATIONS);
@@ -49,13 +55,7 @@ public final class App {
                 Path out = Path.of(args[1]);
                 Files.createDirectories(out);
                 try (SqlLedgerStore store = new SqlLedgerStore(DB)) {
-                    var ledger = store.all();
-                    Files.writeString(out.resolve("ledger.json"),
-                            Json.writePretty(Reports.ledgerDocument(ledger)));
-                    Files.writeString(out.resolve("summary.json"),
-                            Json.writePretty(Reports.summary(ledger)));
-                    Files.writeString(out.resolve("reconciliation.json"),
-                            Json.writePretty(Reports.reconciliation(ledger)));
+                    Reports.write(out, store);
                     System.out.println("wrote 3 files to " + out);
                 }
             }
