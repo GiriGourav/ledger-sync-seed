@@ -49,7 +49,11 @@ A single CLI writer marks affected accounts dirty before changing events. At bat
 The benchmark creates a fresh test database, inserts 100,000 synthetic events for 100 accounts, builds the summaries and uses MongoDB executionStats on the same three indexed filters. The benchmark removes only its own randomly named database. The table below is populated by the integration script after a successful run.
 
 <!-- benchmark-start -->
-Pending a MongoDB execution. No measured counts are available yet.
+| Query | Documents examined | Returned |
+|---|---:|---:|
+| Account month | 90 | 90 |
+| Category totals | 1 | 1 |
+| Source message | 1 | 1 |
 <!-- benchmark-end -->
 
 ## AI disclosure and limitations
