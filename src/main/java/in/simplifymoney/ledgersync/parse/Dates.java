@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.List;
 import java.util.Locale;
 
@@ -19,10 +20,25 @@ public final class Dates {
     public static final ZoneOffset IST = ZoneOffset.ofHoursMinutes(5, 30);
 
     private static final List<DateTimeFormatter> SMS_FORMATS = List.of(
-            DateTimeFormatter.ofPattern("dd-MM-yy HH:mm", Locale.ENGLISH),
-            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ENGLISH),
-            DateTimeFormatter.ofPattern("dd MMM yy HH:mm", Locale.ENGLISH),
-            DateTimeFormatter.ofPattern("dd-MMM-yyyy HH:mm", Locale.ENGLISH));
+            strict("dd-MM-uu HH:mm"),
+            strict("dd/MM/uuuu HH:mm"),
+            strict("dd MMM uu HH:mm"),
+            strict("dd-MMM-uuuu HH:mm"));
+
+    private static DateTimeFormatter strict(String pattern) {
+        return DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH)
+                .withResolverStyle(ResolverStyle.STRICT);
+    }
+
+    /** The bank email Date header includes the offset; normalize it to IST. */
+    public static OffsetDateTime emailIst(String header) {
+        try {
+            return OffsetDateTime.parse(header.trim(), DateTimeFormatter.RFC_1123_DATE_TIME)
+                    .withOffsetSameInstant(IST);
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+    }
 
     /** Parse a local date-time written by a bank, as IST. */
     public static OffsetDateTime ist(String dateAndTime) {

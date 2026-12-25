@@ -16,7 +16,7 @@ public final class Amounts {
 
     // Match the complete numeric token before checking precision. Otherwise a
     // malformed or whole-rupee amount can be skipped in favour of the balance.
-    private static final String RUPEES = "(?:Rs\\.?|INR)\\s*([0-9]+(?:,[0-9]+)*(?:\\.[0-9]+)?)";
+    static final String RUPEES = "(?:Rs\\.?|INR)\\s*([0-9]+(?:,[0-9]+)*(?:\\.[0-9]+)?)";
     private static final Pattern AMOUNT = Pattern.compile(RUPEES, Pattern.CASE_INSENSITIVE);
 
     private static final Pattern BALANCE = Pattern.compile(
