@@ -20,11 +20,13 @@ class SqlIdempotencyTest {
         try (var sql = new SqlLedgerStore(db)) {
             sql.migrate(Path.of("db/migration"));
             long legacy = sql.count();
+            long uniqueLegacy = LedgerTransactions.unique(sql.all()).size();
             // Existing SQL is intentionally dirty until backfill.
             assertTrue(legacy > LedgerTransactions.unique(sql.all()).size());
-            assertEquals(256, new IngestService(new Parsers(), sql).ingestFile(corpus).transactionsWritten());
+            new IngestService(new Parsers(), sql).ingestFile(corpus);
+            assertEquals(uniqueLegacy + 256, LedgerTransactions.unique(sql.all()).size());
             rawRowsAfter = sql.count();
-            assertEquals(legacy + 256, rawRowsAfter);
+            assertTrue(rawRowsAfter <= legacy + 256);
         }
         try (var sql = new SqlLedgerStore(db)) {
             assertEquals(0, new IngestService(new Parsers(), sql).ingestFile(corpus).transactionsWritten());

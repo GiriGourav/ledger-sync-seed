@@ -70,6 +70,8 @@ public final class SelfCheck {
                     running.toPlainString(), closing.toPlainString(),
                     running.subtract(closing).toPlainString());
         }
-        System.out.println("\nThis is the starting point, not the finish line.");
+        System.out.println("\nACCOUNT SUMMARY");
+        System.out.println(Json.writePretty(in.simplifymoney.ledgersync.report.Reports.summary(ledger)));
+        System.out.println("Differences are reported as evidence gaps, not fabricated transactions.");
     }
 }

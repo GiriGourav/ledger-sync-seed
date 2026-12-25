@@ -53,9 +53,9 @@ public final class IngestService {
 
         LedgerTransactions.requireUniqueSourceIds(merged.values());
         int written = 0;
-        for (var entry : merged.entrySet()) {
-            if (!entry.getValue().equals(before.get(entry.getKey()))) {
-                store.save(entry.getValue());
+        for (NormalizedTxn classified : TransactionCategorizer.classify(merged.values())) {
+            if (!classified.equals(before.get(TransactionKey.of(classified)))) {
+                store.save(classified);
                 written++;
             }
         }
