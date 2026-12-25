@@ -1,0 +1,25 @@
+services:
+  mongo:
+    image: mongo:7.0
+    volumes:
+      - documents:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping:1}).ok ? 0 : 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  ledger:
+    build: .
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+    volumes:
+      - sql:/app/data
+      - ./submission:/app/submission
+      - ./fixtures:/app/fixtures:ro
+    command: ["ingest", "fixtures/corpus-a.jsonl"]
+volumes:
+  documents:
+  sql:

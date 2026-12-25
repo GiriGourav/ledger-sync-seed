@@ -34,3 +34,7 @@ tasks.register('selfCheck', JavaExec) {
     mainClass = 'in.simplifymoney.ledgersync.SelfCheck'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+// verify.sh still compiles the offline path with a JDK alone.
+sourceSets.main.java.srcDir 'src/mongo/java'
+dependencies { implementation 'org.mongodb:mongodb-driver-sync:5.2.1' }

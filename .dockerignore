@@ -1,0 +1,12 @@
+**
+!gradle/
+!gradle/**
+!gradlew
+!settings.gradle
+!build.gradle
+!src/
+!src/**
+!db/
+!db/**
+!fixtures/
+!fixtures/**

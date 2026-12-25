@@ -18,6 +18,7 @@ public interface LedgerStore {
     List<NormalizedTxn> all();
 
     long count();
+    default void finishBatch() {}
 
     /** Bank balance after an event, indexed by the upload quoting it. */
     default Map<String, BigDecimal> balances() { return Map.of(); }

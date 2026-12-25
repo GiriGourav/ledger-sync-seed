@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * The document store the ledger is moving to. NOT IMPLEMENTED - this is yours.
+ * The document store the ledger is moving to.
  *
  * These three methods are the only access patterns this service has. Design
  * your documents so the engine can serve them directly. We are not going to

@@ -76,6 +76,7 @@ public final class IngestService {
             }
         }
         store.recordBalances(quotes);
+        store.finishBatch();
         return new Stats(messages.size(), written, skipped);
     }
 
