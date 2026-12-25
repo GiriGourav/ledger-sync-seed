@@ -17,7 +17,7 @@ services:
       MONGO_URI: mongodb://mongo:27017
     volumes:
       - sql:/app/data
-      - ./submission:/app/submission
+      - "${REPORT_DIR:-./submission}:/app/submission"
       - ./fixtures:/app/fixtures:ro
     command: ["ingest", "fixtures/corpus-a.jsonl"]
 volumes:
