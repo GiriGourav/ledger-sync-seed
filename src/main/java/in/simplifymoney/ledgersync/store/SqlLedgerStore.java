@@ -3,6 +3,8 @@ package in.simplifymoney.ledgersync.store;
 import in.simplifymoney.ledgersync.model.Category;
 import in.simplifymoney.ledgersync.model.Direction;
 import in.simplifymoney.ledgersync.model.NormalizedTxn;
+import in.simplifymoney.ledgersync.model.LedgerTransactions;
+import in.simplifymoney.ledgersync.model.TransactionKey;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -76,8 +78,62 @@ public final class SqlLedgerStore implements LedgerStore, AutoCloseable {
         }
     }
 
+    /**
+     * Consolidate matching legacy rows when writing a transaction, then insert
+     * the merged evidence once. Old untouched duplicates remain readable for
+     * the backfill exercise. The embedded CLI is a single-writer store.
+     */
     @Override
-    public void save(NormalizedTxn t) {
+    public synchronized void save(NormalizedTxn t) {
+        TransactionKey key = TransactionKey.of(t);
+        NormalizedTxn merged = LedgerTransactions.canonical(t);
+        List<Long> matches = new ArrayList<>();
+        try {
+            conn.setAutoCommit(false);
+            try (PreparedStatement q = conn.prepareStatement(
+                    "SELECT id, account_last4, occurred_at, direction, amount, category,"
+                            + " merchant, source_message_ids FROM ledger"
+                            + " WHERE account_last4=? AND direction=? AND amount=? FOR UPDATE")) {
+                q.setString(1, key.accountLast4());
+                q.setString(2, key.direction().name());
+                q.setBigDecimal(3, key.amount());
+                try (ResultSet rs = q.executeQuery()) {
+                    while (rs.next()) {
+                        NormalizedTxn row = readTxn(rs, 2);
+                        if (key.equals(TransactionKey.of(row))) {
+                            matches.add(rs.getLong(1));
+                            merged = LedgerTransactions.merge(row, merged);
+                        }
+                    }
+                }
+            }
+
+            try (PreparedStatement del = conn.prepareStatement("DELETE FROM ledger WHERE id=?")) {
+                for (Long id : matches) {
+                    del.setLong(1, id);
+                    del.addBatch();
+                }
+                if (!matches.isEmpty()) del.executeBatch();
+            }
+            insert(merged);
+            conn.commit();
+        } catch (SQLException | RuntimeException failure) {
+            try {
+                conn.rollback();
+            } catch (SQLException rollbackFailure) {
+                failure.addSuppressed(rollbackFailure);
+            }
+            throw new IllegalStateException("could not upsert " + t, failure);
+        } finally {
+            try {
+                conn.setAutoCommit(true);
+            } catch (SQLException e) {
+                throw new IllegalStateException("could not reset SQL transaction", e);
+            }
+        }
+    }
+
+    private void insert(NormalizedTxn t) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO ledger(account_last4, occurred_at, direction, amount,"
                         + " category, merchant, source_message_ids)"
@@ -90,9 +146,19 @@ public final class SqlLedgerStore implements LedgerStore, AutoCloseable {
             ps.setString(6, t.merchant());
             ps.setString(7, String.join(",", t.sourceMessageIds()));
             ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new IllegalStateException("could not save " + t, e);
         }
+    }
+
+    private static NormalizedTxn readTxn(ResultSet rs, int start) throws SQLException {
+        return new NormalizedTxn(
+                rs.getString(start),
+                OffsetDateTime.parse(rs.getString(start + 1)),
+                Direction.valueOf(rs.getString(start + 2)),
+                rs.getBigDecimal(start + 3).setScale(2),
+                Category.valueOf(rs.getString(start + 4)),
+                rs.getString(start + 5),
+                Arrays.stream(rs.getString(start + 6).split(","))
+                        .filter(s -> !s.isBlank()).toList());
     }
 
     @Override
@@ -101,17 +167,9 @@ public final class SqlLedgerStore implements LedgerStore, AutoCloseable {
         try (Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(
                      "SELECT account_last4, occurred_at, direction, amount, category,"
-                             + " merchant, source_message_ids FROM ledger ORDER BY occurred_at")) {
+                             + " merchant, source_message_ids FROM ledger ORDER BY occurred_at, id")) {
             while (rs.next()) {
-                out.add(new NormalizedTxn(
-                        rs.getString(1),
-                        OffsetDateTime.parse(rs.getString(2)),
-                        Direction.valueOf(rs.getString(3)),
-                        rs.getBigDecimal(4).setScale(2),
-                        Category.valueOf(rs.getString(5)),
-                        rs.getString(6),
-                        Arrays.stream(rs.getString(7).split(","))
-                                .filter(s -> !s.isBlank()).toList()));
+                out.add(readTxn(rs, 1));
             }
         } catch (SQLException e) {
             throw new IllegalStateException("could not read the ledger", e);

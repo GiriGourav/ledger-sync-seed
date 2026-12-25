@@ -6,8 +6,8 @@ import java.util.List;
 /**
  * Where transactions live.
  *
- * Note what this interface does NOT promise: that saving the same transaction
- * twice results in one row.
+ * save merges evidence for the same bank transaction. Repeating a save
+ * does not create another transaction. Legacy SQL may contain pre-existing duplicates.
  */
 public interface LedgerStore {
 

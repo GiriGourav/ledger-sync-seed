@@ -1,18 +1,35 @@
 package in.simplifymoney.ledgersync.store;
 
+import in.simplifymoney.ledgersync.model.LedgerTransactions;
 import in.simplifymoney.ledgersync.model.NormalizedTxn;
-import java.util.ArrayList;
-import java.util.Collections;
+import in.simplifymoney.ledgersync.model.TransactionKey;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
-/** Used by SelfCheck and by tests. Keeps everything it is given. */
+/** In-memory, idempotent store used by SelfCheck and tests. */
 public final class InMemoryLedgerStore implements LedgerStore {
 
-    private final List<NormalizedTxn> rows = new ArrayList<>();
+    private final Map<TransactionKey, NormalizedTxn> rows = new LinkedHashMap<>();
+    private final Map<String, TransactionKey> messageKeys = new HashMap<>();
 
-    @Override public void save(NormalizedTxn txn) { rows.add(txn); }
+    @Override
+    public synchronized void save(NormalizedTxn txn) {
+        TransactionKey key = TransactionKey.of(txn);
+        for (String id : txn.sourceMessageIds()) {
+            TransactionKey existing = messageKeys.get(id);
+            if (existing != null && !existing.equals(key)) {
+                throw new IllegalArgumentException("conflicting source message " + id);
+            }
+        }
+        rows.merge(key, LedgerTransactions.canonical(txn), LedgerTransactions::merge);
+        txn.sourceMessageIds().forEach(id -> messageKeys.put(id, key));
+    }
 
-    @Override public List<NormalizedTxn> all() { return Collections.unmodifiableList(rows); }
+    @Override public synchronized List<NormalizedTxn> all() {
+        return rows.values().stream().sorted(LedgerTransactions.ORDER).toList();
+    }
 
-    @Override public long count() { return rows.size(); }
+    @Override public synchronized long count() { return rows.size(); }
 }

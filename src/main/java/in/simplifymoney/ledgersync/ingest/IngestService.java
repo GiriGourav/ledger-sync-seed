@@ -4,6 +4,8 @@ import in.simplifymoney.ledgersync.json.Json;
 import in.simplifymoney.ledgersync.model.Category;
 import in.simplifymoney.ledgersync.model.Direction;
 import in.simplifymoney.ledgersync.model.NormalizedTxn;
+import in.simplifymoney.ledgersync.model.TransactionKey;
+import in.simplifymoney.ledgersync.model.LedgerTransactions;
 import in.simplifymoney.ledgersync.model.RawMessage;
 import in.simplifymoney.ledgersync.parse.ParsedTxn;
 import in.simplifymoney.ledgersync.parse.Parsers;
@@ -14,16 +16,15 @@ import java.nio.file.Path;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
- * Reads a corpus of raw messages and puts transactions in the ledger.
- *
- * This is the naive version. It parses each message on its own and saves
- * whatever comes back. It does not ask whether two messages describe the same
- * transaction, and it decides the category from the direction alone.
+ * Parses messages, groups evidence by bank transaction identity and upserts
+ * only new/changed ledger rows. The full accumulated ledger is considered
+ * so overlapping batches and repeated uploads behave consistently.
  */
 public final class IngestService {
 
@@ -37,7 +38,8 @@ public final class IngestService {
 
     public Stats ingestFile(Path corpus) throws IOException {
         List<RawMessage> messages = readCorpus(corpus);
-        int parsed = 0;
+        Map<TransactionKey, NormalizedTxn> before = LedgerTransactions.index(store.all());
+        Map<TransactionKey, NormalizedTxn> merged = new LinkedHashMap<>(before);
         int skipped = 0;
         for (RawMessage m : messages) {
             Optional<ParsedTxn> p = parsers.parse(m);
@@ -45,10 +47,19 @@ public final class IngestService {
                 skipped++;
                 continue;
             }
-            store.save(toTransaction(p.get()));
-            parsed++;
+            NormalizedTxn t = toTransaction(p.get());
+            merged.merge(TransactionKey.of(t), LedgerTransactions.canonical(t), LedgerTransactions::merge);
         }
-        return new Stats(messages.size(), parsed, skipped);
+
+        LedgerTransactions.requireUniqueSourceIds(merged.values());
+        int written = 0;
+        for (var entry : merged.entrySet()) {
+            if (!entry.getValue().equals(before.get(entry.getKey()))) {
+                store.save(entry.getValue());
+                written++;
+            }
+        }
+        return new Stats(messages.size(), written, skipped);
     }
 
     public static List<RawMessage> readCorpus(Path corpus) throws IOException {
