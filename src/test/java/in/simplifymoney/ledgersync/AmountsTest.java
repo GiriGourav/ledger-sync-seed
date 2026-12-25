@@ -35,6 +35,38 @@ class AmountsTest {
     }
 
     @Test
+    void readsWholeRupeesInsteadOfTheAvailableBalance() {
+        String sms = "Rs.5 debited from a/c **4821 on 04-07-26 at 07:19 "
+                + "to UPI/WATER CAN. Avl Bal: Rs.92,213.10.";
+        assertEquals(new BigDecimal("5.00"), Amounts.first(sms));
+        assertEquals(new BigDecimal("92213.10"), Amounts.statedBalance(sms));
+    }
+
+    @Test
+    void readsWholeRupeesWithInrAndThousandsSeparators() {
+        assertEquals(new BigDecimal("18000.00"),
+                Amounts.first("Acct XX9075 is credited with INR 18,000 "
+                        + "on 01/07/2026 21:14. Info: NEFT INWARD SELF. Avl Bal Rs.49,882.25"));
+    }
+
+    @Test
+    void readsOneDecimalPlaceAndWholeRupeeBalance() {
+        String sms = "Rs 7.5 debited from account. Avl Bal: INR 1,000";
+        assertEquals(new BigDecimal("7.50"), Amounts.first(sms));
+        assertEquals(new BigDecimal("1000.00"), Amounts.statedBalance(sms));
+    }
+
+    @Test
+    void doesNotTreatBalanceAsTransactionAmount() {
+        assertEquals(null, Amounts.first("Available Balance: Rs.92,213.10"));
+    }
+
+    @Test
+    void rejectsUnsupportedPrecisionWithoutFallingBackToBalance() {
+        assertEquals(null, Amounts.first("Rs.5.123 debited. Avl Bal: Rs.92,213.10"));
+    }
+
+    @Test
     void readsTheStatedBalance() {
         assertEquals(new BigDecimal("89032.61"),
                 Amounts.statedBalance("Rs.2,499.50 debited from a/c **4821 on "

@@ -14,18 +14,24 @@ public final class Amounts {
 
     private Amounts() {}
 
-    private static final Pattern AMOUNT =
-            Pattern.compile("(?:Rs\\.?|INR)\\s*([0-9,]+\\.[0-9]{2})");
+    // Match the complete numeric token before checking precision. Otherwise a
+    // malformed or whole-rupee amount can be skipped in favour of the balance.
+    private static final String RUPEES = "(?:Rs\\.?|INR)\\s*([0-9]+(?:,[0-9]+)*(?:\\.[0-9]+)?)";
+    private static final Pattern AMOUNT = Pattern.compile(RUPEES, Pattern.CASE_INSENSITIVE);
 
     private static final Pattern BALANCE = Pattern.compile(
             "(?:Avl\\s*Bal|Available\\s*Balance|BalAvl|Avl\\s*Limit)\\s*:?\\s*"
-                    + "(?:Rs\\.?|INR)\\s*([0-9,]+\\.[0-9]{2})",
+                    + RUPEES,
             Pattern.CASE_INSENSITIVE);
 
     /** The transaction amount: the first rupee figure in the message. */
     public static BigDecimal first(String body) {
         Matcher m = AMOUNT.matcher(body);
         if (!m.find()) return null;
+        Matcher balance = BALANCE.matcher(body);
+        if (balance.find() && m.start() >= balance.start() && m.end() <= balance.end()) {
+            return null; // a quoted balance is not a transaction amount
+        }
         return toDecimal(m.group(1));
     }
 
@@ -37,6 +43,7 @@ public final class Amounts {
     }
 
     private static BigDecimal toDecimal(String raw) {
-        return new BigDecimal(raw.replace(",", "")).setScale(2);
+        BigDecimal value = new BigDecimal(raw.replace(",", ""));
+        return value.scale() <= 2 ? value.setScale(2) : null;
     }
 }
